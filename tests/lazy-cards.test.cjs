@@ -13,11 +13,11 @@ const fixture = `<!doctype html><style>a { color: rgb(220, 10, 64); }</style><di
  <div data-ai-search-template="answer"><div data-ai-search-text></div></div></div>
  <div data-ai-search-suggestions></div><form data-ai-search-form>
  <input data-ai-search-question><button data-ai-search-submit>Envoyer</button></form></div>`;
-function catalog(slug, next = '') {
+function catalog(slug, next = '', details = '') {
  return `<!doctype html><div data-ai-search-swiper-source hidden><div data-swiper-group>
  <div data-swiper-wrap><div class="swiper-wrapper w-dyn-items">
  <div class="swiper-slide" data-ai-search-webflow-id="id-${slug}" data-ai-search-show-slug="${slug}">
- <a href="/spectacles/${slug}"><img alt="Affiche ${slug}" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='250'%3E%3Crect width='180' height='250' fill='%23dc4030'/%3E%3C/svg%3E"><span class="show_title_small">Spectacle ${slug}</span></a></div>
+ <a href="/spectacles/${slug}"><img alt="Affiche ${slug}" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='250'%3E%3Crect width='180' height='250' fill='%23dc4030'/%3E%3C/svg%3E"><span class="show_title_small">Spectacle ${slug}</span></a>${details}</div>
  </div></div><button data-swiper-prev></button><button data-swiper-next></button>
  <div class="swiper-pagination"></div></div>${next ? `<a class="w-pagination-next" href="${next}">Suite</a>` : ''}</div>`;
 }
@@ -50,7 +50,7 @@ async function setup(browser, script, options = {}) {
   if (failures-- > 0) return route.fulfill({status:503,body:'Unavailable'});
   const number = Number(url.searchParams.get('cards_page') || 1);
   const next = options.next ?? (number < (options.pages || 3) ? `?cards_page=${number+1}` : '');
-  return route.fulfill({contentType:'text/html',body:catalog(['a','b','c'][number-1] || 'c',next)});
+  return route.fulfill({contentType:'text/html',body:catalog(['a','b','c'][number-1] || 'c',next,options.details)});
  });
  await page.goto('https://example.test/les-spectacles?search=comedie');
  if (options.defaultUrl) await page.locator('[data-ai-search]').evaluate(el=>el.removeAttribute('data-ai-search-catalog-url'));
@@ -66,6 +66,43 @@ async function setup(browser, script, options = {}) {
 for(const script of scripts) test(`cartes à la demande : ${script}`,async t=>{
  const browser = await chromium.launch({channel:'chrome',headless:true});
  try {
+  await t.test('début vérifié à Paris uniquement dans les cartes de la réponse',async()=>{
+   const details='<div class="show_details_wrapper"><div class="show_detail_item"><span>À partir du </span>30/12/26</div><div class="show_detail_item">Théâtre Exemple</div></div>';
+   const results=['a','b','c'].map((slug,i)=>({
+    slug,webflow_id:'id-'+slug,title:'Spectacle '+slug,reason:'Une proposition.',
+    image_url:'https://example.test/affiche.jpg',venue:{name:'Théâtre Exemple'},
+    programming_start_source:'offi.fr',programming_start:['2026-12-23','2026-12-14','2026-12-05'][i],
+    date_from:'2026-12-30',
+   }));
+   const h=await setup(browser,script,{results,details,target:'id-a'});
+   try {
+    await h.page.clock.setFixedTime(new Date('2026-12-13T23:30:00Z'));
+    await h.page.locator('body').evaluate((body,markup)=>body.insertAdjacentHTML('beforeend',markup),details);
+    const latest=h.page.locator('[data-ai-search-result-swiper]').last();
+    await h.submit();
+    assert.deepEqual(await latest.locator('.show_detail_item').allTextContents(),
+     ['À partir du 23/12/26','Théâtre Exemple','Théâtre Exemple','Théâtre Exemple']);
+    assert.equal(await latest.locator('time').getAttribute('datetime'),'2026-12-23');
+    assert.equal(await h.page.locator('body > .show_details_wrapper .show_detail_item').first().textContent(),'À partir du 30/12/26');
+    results[0].programming_start_source='date-invisible';
+    results[1].programming_start='2026-02-31';
+    results[2].programming_start=null;
+    await h.submit();
+    assert.deepEqual(await latest.locator('.show_detail_item').allTextContents(),Array(3).fill('Théâtre Exemple'));
+    results[0].programming_start_source='offi.fr';
+    results[0].programming_end='2026-12-22';
+    results[1].programming_start='2026-12-24';
+    results[1].calendar_warnings=['calendar_conflicts_with_programming_period'];
+    await h.submit();
+    assert.equal(await latest.locator('time').count(),0);
+    results[0].programming_end='2026-12-27';
+    await h.submit('a','detail');
+    assert.deepEqual(await latest.locator('time').allTextContents(),['À partir du 23/12/26']);
+    await h.page.clock.setFixedTime(new Date('2026-12-22T23:01:00Z'));
+    await h.submit('a','detail');
+    assert.equal(await latest.locator('time').count(),0);
+   } finally {await h.page.close();}
+  });
   await t.test('détail avec affiche directe malgré un catalogue en erreur et lien uniquement sur la première mention',async()=>{
    const h=await setup(browser,script,{failures:20,answer:'The Loop est une comédie. The Loop dure 1 h 20.',target:'id-loop',results:[{
     webflow_id:'id-loop',slug:'the-loop',title:'The Loop',image_url:'https://example.test/poster.webp',

@@ -45,11 +45,24 @@ catalogue. Le premier titre cité dans la présentation est lié à sa fiche.
 Un problème de cartes ne produit pas de message de suggestions en mode détail.
 Le tarif transmis par le workflow est conservé.
 
-Publication du 11 novembre 2026 : Webflow charge la version figée
-`https://cdn.jsdelivr.net/gh/nicolastizio-co/laffiche-chatbot-cdn@9110385/script.min.js`.
-Le chemin `@main/script.min.js` restait ancien après une purge réussie.
-Pour une prochaine mise à jour, modifier aussi cette référence dans le Footer Code
-Webflow et publier les domaines ; pousser sur `main` seul ne met plus à jour le site.
+## Installation dans Webflow
+
+Dans le Footer Code, remplacer la référence à `@9110385` et retirer le correctif
+séparé des dates du Swiper s’il est présent. Conserver un seul chargement du chatbot
+puis publier les domaines concernés.
+
+```html
+<script src="https://cdn.jsdelivr.net/gh/nicolastizio-co/laffiche-chatbot-cdn@latest/script.min.js"></script>
+```
+
+`@latest` suit les versions stables numérotées du dépôt. Pour chaque nouvelle
+publication, créer un tag de version, purger le cache jsDelivr et comparer le
+fichier servi à `script.min.js`. L’URL avec `@main` suit les commits de la branche.
+
+Depuis la version 1.1.0, les copies des cartes dans le Swiper du chatbot affichent
+« À partir du » uniquement si n8n fournit une date de début de programmation
+(`programming_start`, source `offi.fr`) strictement future à Paris, sans conflit
+de calendrier. Le catalogue du site reste inchangé.
 
 Les titres sont reconnus malgré les différences d’apostrophes, accents Unicode et espaces.
 Si la réponse omet le titre, il est ajouté avec son lien en tête de la présentation.

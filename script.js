@@ -6,7 +6,7 @@
     test: 'https://n8n.srv1136783.hstgr.cloud/webhook-test/recherche-ia-webflow',
   };
   const TIMEOUT_MS = 90_000;
-  const SCRIPT_VERSION = '2026-11-11-detail-title-unicode';
+  const SCRIPT_VERSION = '2026-12-14-swiper-start';
   function shuffleLoadingMessages(phrases, previousMessage = '') {
     const messages = [...phrases];
     for (let index = messages.length - 1; index > 0; index--) {
@@ -463,6 +463,36 @@
       }
     }
 
+    const parisDay = new Intl.DateTimeFormat('sv-SE', {
+      timeZone: 'Europe/Paris', year: 'numeric', month: '2-digit', day: '2-digit',
+    });
+    const validDay = value => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)
+      && Number.isFinite(Date.parse(value)) && new Date(value).toISOString().slice(0, 10) === value;
+
+    function renderProgrammingStart(slide, show, today) {
+      const details = slide.querySelector('.show_details_wrapper');
+      if (!details) return;
+      // La copie Webflow peut contenir la prochaine séance à la place de la première.
+      for (const row of details.querySelectorAll(':scope > .show_detail_item')) {
+        if (row.hasAttribute('data-ai-programming-start') || /^à\s+partir\s+du\b/i.test(row.textContent.trim())) row.remove();
+      }
+      const start = show.programming_start;
+      if (show.programming_start_source !== 'offi.fr' || !validDay(start) || start <= today
+        || (validDay(show.programming_end) && start > show.programming_end)
+        || show.calendar_warnings?.includes?.('calendar_conflicts_with_programming_period')) return;
+
+      const row = document.createElement('div');
+      row.className = 'show_detail_item';
+      row.setAttribute('data-ai-programming-start', start);
+      row.innerHTML = '<svg aria-hidden="true" class="show_detail_icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18"/></svg>';
+      const label = document.createElement('time');
+      label.className = 'show_detail_text';
+      label.dateTime = start;
+      label.textContent = `À partir du ${start.slice(8)}/${start.slice(5, 7)}/${start.slice(2, 4)}`;
+      row.append(label);
+      details.prepend(row);
+    }
+
     function cleanSlide(original, show, requestId, index) {
       const template = document.createElement('template');
       template.innerHTML = original.html;
@@ -570,8 +600,10 @@
           if (attribute.name.startsWith('fs-list-')) node.removeAttribute(attribute.name);
         }
       }
+      const today = parisDay.format(new Date());
       list.replaceChildren(...found.map(({ show, slide }, index) => {
         const card = cleanSlide(slide, show, requestId, index);
+        renderProgrammingStart(card, show, today);
         card.setAttribute('data-ai-search-card-reveal', '');
         card.style.setProperty('--ai-card-delay', `${index * 115}ms`);
         return card;
